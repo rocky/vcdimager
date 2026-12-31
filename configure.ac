@@ -179,6 +179,32 @@ if test "x$enable_xml_fe" = "xyes"; then
   PKG_CHECK_MODULES(XML, libxml-2.0 >= 2.3.8, [], [enable_xml_fe=no])
 fi
 
+dnl The XML frontends convert filenames with iconv, which is part of libc on some
+dnl systems and in a separate libiconv on others. GNU libiconv's header renames
+dnl the functions, so include it, and use the flags the frontends are built with.
+if test "x$enable_xml_fe" = "xyes"; then
+  AC_CACHE_CHECK([for library containing iconv], [vcd_cv_lib_iconv],
+    [vcd_cv_lib_iconv=no
+     vcd_save_CPPFLAGS=$CPPFLAGS
+     vcd_save_LIBS=$LIBS
+     CPPFLAGS="$CPPFLAGS $XML_CFLAGS"
+     for vcd_lib in "" -liconv; do
+       LIBS="$XML_LIBS $vcd_lib $vcd_save_LIBS"
+       AC_LINK_IFELSE(
+         [AC_LANG_PROGRAM([[#include <iconv.h>]],
+            [[iconv_t cd = iconv_open ("", ""); iconv_close (cd);]])],
+         [vcd_cv_lib_iconv=${vcd_lib:-none required}])
+       test "x$vcd_cv_lib_iconv" = "xno" || break
+     done
+     CPPFLAGS=$vcd_save_CPPFLAGS
+     LIBS=$vcd_save_LIBS])
+  case $vcd_cv_lib_iconv in
+    no) enable_xml_fe=no ;;
+    -l*) ICONV_LIBS=$vcd_cv_lib_iconv ;;
+  esac
+fi
+AC_SUBST(ICONV_LIBS)
+
 dnl headers
 
 dnl AC_DEFINE(_DEVELOPMENT_, [], enable warnings about being development release)
