@@ -52,4 +52,8 @@
 
 #endif
 
+#ifndef IN
+#define IN(x, lo, hi) (((x) >= (lo)) && ((x) <= (hi)))
+#endif
+
 #endif /* __VCD_ASSERT_H__ */
