@@ -22,6 +22,7 @@
 
 #include <stdio.h>
 #include <stdlib.h>
+#include <iconv.h>
 
 /* We don't want to pull in cdio's config */
 #define __CDIO_CONFIG_H__
@@ -222,48 +223,40 @@ void vcd_xml_print_version (void)
 static char *
 _convert (const char in[], const char encoding[], bool from)
 {
-  unsigned char *out;
-  int ret, size, out_size, temp;
-  xmlCharEncodingHandlerPtr handler = 0;
+  iconv_t cd;
+  char *out, *in_p = (char *) in, *out_p;
+  size_t in_left, out_left;
+  bool failed;
 
   if (!in)
     return 0;
 
-  if (!(handler = xmlFindCharEncodingHandler (encoding))) {
+  cd = from ? iconv_open (encoding, "UTF-8") : iconv_open ("UTF-8", encoding);
+  if (cd == (iconv_t) -1) {
     vcd_error ("could not find charset conversion handler for '%s'", encoding);
     return 0;
   }
 
-  size = (int) strlen (in) + 1;
-  out_size = size * 2 - 1;
-  out = malloc ((size_t) out_size);
+  in_left = strlen (in);
+  out_left = in_left * 4;
+  out = out_p = malloc (out_left + 1);
 
   vcd_assert (out != 0);
 
-  temp = size - 1;
-  if (from) {
-    if (NULL != handler->output)
-      ret = handler->output (out, &out_size, (const unsigned char *) in, &temp);
-    else
-      return strdup(in);
-  } else {
-    if (NULL != handler->input)
-      ret = handler->input (out, &out_size, (const unsigned char *) in, &temp);
-    else
-      return strdup(in);
-  }
+  failed = iconv (cd, &in_p, &in_left, &out_p, &out_left) != 0
+    || iconv (cd, NULL, NULL, &out_p, &out_left) != 0;
+  iconv_close (cd);
 
-  if (ret < 0 || (temp - size + 1))
+  if (failed)
     {
       free (out);
       vcd_error ("charset conversion failed for encoding '%s'", encoding);
       return 0;
     }
 
-  out = realloc (out, out_size + 1);
-  out[out_size] = 0;
+  *out_p = 0;
 
-  return (char *) out;
+  return out;
 }
 
 
